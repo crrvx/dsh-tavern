@@ -2122,3 +2122,35 @@ test('P1-4: fetch-termux-node.py validates Node version against DSH 0.2.2 and 0.
   const out = execFileSync('python3', ['-c', pyCode], { encoding: 'utf8' })
   assert.equal(out.trim(), 'OK')
 })
+
+test('0.3.0-rc.1: cordis.patch.yml disables default-enabled personalized recommendations and action cards', () => {
+  const patchYml = readFileSync(new URL('../tavern-plugin/cordis.patch.yml', import.meta.url), 'utf8')
+  for (const id of [
+    'action-cards',
+    'client-ui-action-cards',
+    'creation-recommendations',
+    'client-ui-creation-recommendations',
+    'plugin-recommendations',
+    'client-ui-plugin-recommendations',
+  ]) {
+    assert.match(
+      patchYml,
+      new RegExp(`^- id: ${id}\\r?\\n  disabled: true$`, 'm'),
+      `tavern-plugin/cordis.patch.yml must disable ${id} on DSH 0.3.0-rc.1`,
+    )
+  }
+})
+
+test('0.3.0-rc.1: sidebar isolates props.useSessionStatus in SessionStatusSubscriber for split dsh-client-ui-session-status', () => {
+  const sidebarSrc = readFileSync(new URL('../tavern-plugin/src/client/features/sidebar.js', import.meta.url), 'utf8')
+  const builtClient = readFileSync(new URL('../tavern-plugin/lib/client.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(sidebarSrc, /\buseTavernSessionStatus\s*\(/, 'TavernSidebar must not conditionally call props.useSessionStatus inline')
+  assert.match(sidebarSrc, /function SessionStatusSubscriber\(\{\s*useSessionStatus,\s*onStatus\s*\}\)/)
+  assert.match(sidebarSrc, /React\.createElement\(SessionStatusSubscriber,/)
+  assert.match(builtClient, /function SessionStatusSubscriber\(\{\s*useSessionStatus,\s*onStatus\s*\}\)/, 'tavern-plugin/lib/client.js must be rebuilt with SessionStatusSubscriber')
+  // Keep 0.2.2-rc.5 compatibility: do not require uiSession.sessionStatus in top-level client inject.
+  const mainSrc = readFileSync(new URL('../tavern-plugin/src/client/main.js', import.meta.url), 'utf8')
+  const injectLine = mainSrc.match(/const inject = \[[^\]]+\]/)?.[0] || ''
+  assert.ok(injectLine, 'client main.js inject list must exist')
+  assert.doesNotMatch(injectLine, /uiSession\.sessionStatus/, 'top-level inject must not require 0.3.0-only uiSession.sessionStatus')
+})

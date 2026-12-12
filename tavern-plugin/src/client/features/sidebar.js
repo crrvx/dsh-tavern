@@ -61,12 +61,20 @@
 		// The Tavern sidebar occupies `sidebar.workspaces`, so the host's session tree — and with it the live
 		// 「进行中」 StateDot — is not on screen. `useSessionStatus` is a standard prop of that slot: a Map of
 		// sessionId -> { running, pendingInteraction, completionUnread }, updated by api-session/status events.
-		// A host without that seat still gets one stable hook per render (hook order must not change).
+		// DSH 0.3.0-rc.1 split `dsh-client-ui-session-status` into its own plugin (`uiSession.sessionStatus`),
+		// which may mount after or reload independently of `dsh-tavern-plugin` (which stays 0.2.2-compatible
+		// without injecting `uiSession.sessionStatus`). Isolate the hook inside a child component so flipping
+		// `props.useSessionStatus` between undefined and a hook function never changes `TavernSidebar`'s hook order.
 		const emptySessionStatus = new Map();
-		function noSessionStatus() { return emptySessionStatus; }
-		function useTavernSessionStatus(props) {
-			const hook = props && typeof props.useSessionStatus === "function" ? props.useSessionStatus : noSessionStatus;
-			return hook(function (statuses) { return statuses; });
+		function SessionStatusSubscriber({ useSessionStatus, onStatus }) {
+			const statuses = useSessionStatus(function (value) { return value; });
+			React.useEffect(function () {
+				onStatus(statuses instanceof Map ? statuses : emptySessionStatus);
+			}, [statuses, onStatus]);
+			React.useEffect(function () {
+				return function () { onStatus(emptySessionStatus); };
+			}, [onStatus]);
+			return null;
 		}
 
 		// 历史列表一次只挂一屏多的行。抽屉展开那一帧的排版量随行数线性增长：4x CPU
@@ -162,7 +170,9 @@
 			// 0.2 hosts dropped the snapshot's top-level current; the main view's retain names it now.
 			const current = props.useSessions(function (state) { return mainSessionId(state) || ""; });
 			const summaries = props.useSessions(function (state) { return state.byId; });
-			const liveStatus = useTavernSessionStatus(props);
+			const [liveStatus, setLiveStatus] = React.useState(emptySessionStatus);
+			const sessionStatusHook = props && typeof props.useSessionStatus === "function" ? props.useSessionStatus : null;
+			const statusBridge = sessionStatusHook ? React.createElement(SessionStatusSubscriber, { useSessionStatus: sessionStatusHook, onStatus: setLiveStatus }) : null;
 			const workspaceId = props.useWorkspaces(function (state) { return props.conversationHost.workspaceId(state, current); });
 			const archivedSessionIds = props.useWorkspaces(function (state) { return state.archivedSessionIds; });
 			const archivedSessions = React.useMemo(() => new Set(archivedSessionIds), [archivedSessionIds]);
@@ -2282,7 +2292,7 @@
 					})
 				)
 			) : null;
-			return h(React.Fragment, null, h(TavernErrorCenter), debugTargetDialog, collapsedSidebar, h("div", { className: "dsh-tavern-sidebar", style: { display: collapsed ? "none" : undefined, position: "relative", width: props.embedded ? "100%" : props.width + "px" } },
+			return h(React.Fragment, null, statusBridge, h(TavernErrorCenter), debugTargetDialog, collapsedSidebar, h("div", { className: "dsh-tavern-sidebar", style: { display: collapsed ? "none" : undefined, position: "relative", width: props.embedded ? "100%" : props.width + "px" } },
 				h("div", { className: "dsh-tavern-side-top" },
 					// 手机宽度整屏铺开时宿主的抽屉把手被盖住，右上角留酒馆自己的收回按钮（桌面端由 CSS 隐藏）。
 					collapsed ? null : h("button", { className: "dsh-tavern-side-collapse", title: (globalThis.__dshTavernT?.("sidebar.ae10326e") ?? "收起侧栏"), "aria-label": (globalThis.__dshTavernT?.("sidebar.ae10326e") ?? "收起侧栏"), onClick: function () { props.toggleSidebar(); } }, h("span", { "aria-hidden": "true" }, sidebarIcon("IconChevronLeftOutlineRegular", 14, "‹")), h("span", null, (globalThis.__dshTavernT?.("common.5d581564") ?? "收起"))),

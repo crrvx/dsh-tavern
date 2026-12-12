@@ -132,6 +132,21 @@
   disabled: true
 - id: deepseek-chat-import
   disabled: true
+# DSH 0.3.0-rc.1 enables personalized recommendations & action cards by default in dsh-web-app,
+# registering host-level skills and injecting recommendation cards below agent replies.
+# Disable them in Tavern; older DSH versions without these rows ignore disabled overrides cleanly.
+- id: action-cards
+  disabled: true
+- id: client-ui-action-cards
+  disabled: true
+- id: creation-recommendations
+  disabled: true
+- id: client-ui-creation-recommendations
+  disabled: true
+- id: plugin-recommendations
+  disabled: true
+- id: client-ui-plugin-recommendations
+  disabled: true
 - insert:
     - id: tavern-cordis-inspect
       name: dsh-tavern-plugin/cordis-inspect
