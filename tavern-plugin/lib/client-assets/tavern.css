@@ -1379,6 +1379,7 @@ body.dsh-tavern-shell-active [data-dsh-panel-host] { overflow: clip; }
 .dsh-tavern-history-manager-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 6px 16px 12px; }
 .dsh-tavern-history-manager-group { flex: none; min-width: 0; }
 .dsh-tavern-history-manager-group + .dsh-tavern-history-manager-group,
+.dsh-tavern-history-manager-group + .dsh-tavern-history-manager-row,
 .dsh-tavern-history-manager-row + .dsh-tavern-history-manager-group { margin-top: 4px; border-top: 1px solid var(--dsw-alias-border-l2); }
 .dsh-tavern-history-manager-group-heading { margin: 0; }
 .dsh-tavern-history-manager-group-head { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; margin: 0; border: 0; border-radius: 6px; padding: 7px 10px; background: transparent; color: inherit; font: inherit; font-size: 13px; font-weight: 650; text-align: left; }
@@ -1408,6 +1409,8 @@ button.dsh-tavern-history-manager-select-all:disabled { opacity: .5; }
 .dsh-tavern-history-manager-body { min-width: 0; }
 .dsh-tavern-history-manager-headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
 .dsh-tavern-history-manager-title { min-width: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsh-tavern-history-manager-favorite { display: inline-flex; align-items: center; flex: none; color: var(--dsh-tavern-accent); transform: translateY(1px); }
+.dsh-tavern-history-manager-favorite > .fork-icon { fill: currentColor; }
 .dsh-tavern-history-manager-rename { flex: 1 1 220px; min-width: 0; font: inherit; font-size: 13px; }
 .dsh-tavern-history-manager-turn, .dsh-tavern-history-manager-time { flex: none; color: var(--dsw-alias-label-secondary); font-size: 11px; white-space: nowrap; }
 .dsh-tavern-history-manager-card { margin-top: 2px; color: var(--dsw-alias-label-secondary); font-size: 11px; }

@@ -84,7 +84,7 @@
 		const SIDE_HISTORY_WINDOW_STEP = 12;
 
 		const historyStatusOptions = [
-			{ value: "all", label: (globalThis.__dshTavernT?.("sidebar.1a4c26d9") ?? "全部状态") }, { value: "dialogue", label: (globalThis.__dshTavernT?.("sidebar.60d67883") ?? "有交互") },
+			{ value: "all", label: (globalThis.__dshTavernT?.("sidebar.1a4c26d9") ?? "全部状态") }, { value: "favorite", label: (globalThis.__dshTavernT?.("pluginExtensions.2d2cdabf") ?? "已收藏") }, { value: "dialogue", label: (globalThis.__dshTavernT?.("sidebar.60d67883") ?? "有交互") },
 			{ value: "opening", label: (globalThis.__dshTavernT?.("common.f336e1e2") ?? "仅开场") }, { value: "archived", label: (globalThis.__dshTavernT?.("sidebar.5cfbea2b") ?? "已归档") }
 		];
 
@@ -1604,6 +1604,16 @@
 				catch (err) { setError(String(err && err.message || err)); }
 				finally { setBusy(false); }
 			}
+			async function toggleConversationFavorite(item) {
+				setMenuSession(null); setBusy(true); setError("");
+				try {
+					const favorite = !item.favorite;
+					if (typeof props.favoriteChat === "function") await props.favoriteChat(item.sessionId, favorite);
+					else await call("setConversationFavorite", { sessionId: item.sessionId, favorite: favorite });
+					await refresh(["sessions"]);
+				} catch (err) { setError(String(err && err.message || err)); }
+				finally { setBusy(false); }
+			}
 			async function changeConversationArchive(item, archive) {
 				setMenuSession(null); setBusy(true); setError("");
 				try {
@@ -1868,15 +1878,25 @@
 			}));
 			const archiveHistoryGroup = { key: "archived", name: (globalThis.__dshTavernT?.("sidebar.5cfbea2b") ?? "已归档"), items: orderedArchivedHistory };
 			const archiveGroup = collapsed || !orderedArchivedHistory.length ? null : renderHistoryGroup(archiveHistoryGroup, archiveExpanded, () => setArchiveExpanded(!archiveExpanded));
+			const orderedFavoriteHistory = React.useMemo(function () {
+				return orderedActiveHistory.filter(function (item) { return item.favorite === true; });
+			}, [orderedActiveHistory]);
+			const orderedRegularActiveHistory = React.useMemo(function () {
+				return orderedActiveHistory.filter(function (item) { return item.favorite !== true; });
+			}, [orderedActiveHistory]);
+			const groupedRegularActiveHistory = React.useMemo(function () {
+				return uiMode === "play" ? groupTavernHistory(orderedRegularActiveHistory, summaries, historyOrder) : [];
+			}, [uiMode, orderedRegularActiveHistory, summaries, historyOrder]);
+			const favoriteHistoryGroup = { key: "favorites", name: (globalThis.__dshTavernT?.("common.d07cee78") ?? "收藏"), items: orderedFavoriteHistory };
 			// ---------- 宽屏会话管理器 ----------
 			// 侧边栏一行放不下最近一轮的输入、回复和轮数，批量整理 200+ 个
 			// 同前缀的导入存档要靠这一层：宽列表、搜标题和正文、按卡/轮数筛选、批量归档。
 			const hasHistoryInMode = activeHistory.length + archivedHistory.length > 0;
 			const managerPool = React.useMemo(function () {
 				if (!historyManagerOpen) return [];
-				const active = uiMode === "play" ? groupedActiveHistory.flatMap(group => group.items) : orderedActiveHistory;
-				return active.concat(orderedArchivedHistory);
-			}, [historyManagerOpen, uiMode, groupedActiveHistory, orderedActiveHistory, orderedArchivedHistory]);
+				const regular = uiMode === "play" ? groupedRegularActiveHistory.flatMap(group => group.items) : orderedRegularActiveHistory;
+				return orderedFavoriteHistory.concat(regular, orderedArchivedHistory);
+			}, [historyManagerOpen, uiMode, orderedFavoriteHistory, groupedRegularActiveHistory, orderedRegularActiveHistory, orderedArchivedHistory]);
 			const managerCardOptions = React.useMemo(function () {
 				const cards = new Map();
 				for (const item of managerPool) {
@@ -1903,8 +1923,12 @@
 			const managerGroups = [];
 			if (historyManagerOpen) {
 				if (managerStatusFilter !== "archived") {
-					const groups = uiMode === "play" ? groupedActiveHistory : [{ key: "workbench", items: orderedActiveHistory }];
-					managerGroups.push(...groups.map(group => ({ ...group, items: group.items.filter(matchesManagerFilters) })));
+					const favorites = favoriteHistoryGroup.items.filter(matchesManagerFilters);
+					if (favorites.length) managerGroups.push({ ...favoriteHistoryGroup, items: favorites });
+					if (managerStatusFilter !== "favorite") {
+						const groups = uiMode === "play" ? groupedRegularActiveHistory : [{ key: "workbench", items: orderedRegularActiveHistory }];
+						managerGroups.push(...groups.map(group => ({ ...group, items: group.items.filter(matchesManagerFilters) })));
+					}
 				}
 				if (managerStatusFilter === "all" || managerStatusFilter === "archived") {
 					managerGroups.push({ ...archiveHistoryGroup, items: archiveHistoryGroup.items.filter(matchesManagerFilters) });
@@ -1912,6 +1936,7 @@
 			}
 			function isManagerGroupFolded(group) {
 				if (group.key === archiveHistoryGroup.key) return managerStatusFilter === "all" && !managerArchiveExpanded;
+				if (group.key === favoriteHistoryGroup.key && managerStatusFilter === "favorite") return false;
 				return managerFoldedGroups.has(group.key);
 			}
 			const managerVisible = managerGroups.flatMap(group => isManagerGroupFolded(group) ? [] : group.items);
@@ -1954,6 +1979,7 @@
 									else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setManagerRenaming(null); }
 								}
 							}) : h("span", { className: "dsh-tavern-history-manager-title", "aria-current": current === item.sessionId ? "true" : undefined }, title),
+							item.favorite === true ? h("span", { className: "dsh-tavern-history-manager-favorite", title: (globalThis.__dshTavernT?.("pluginExtensions.2d2cdabf") ?? "已收藏"), "aria-label": (globalThis.__dshTavernT?.("pluginExtensions.2d2cdabf") ?? "已收藏") }, h(Icon, { name: "star", size: 12 })) : null,
 							preview.floorBadge ? h("span", { className: "dsh-tavern-history-manager-turn" }, preview.floorBadge) : null,
 							time && !title.includes(time) ? h("span", { className: "dsh-tavern-history-manager-time" }, time) : null),
 						groupName ? null : h("div", { className: "dsh-tavern-history-manager-card" }, (function () {
@@ -1971,6 +1997,7 @@
 					menuOpen ? managerMenu.layer({ className: "fork-inline-pop dsh-tavern-side-row-menu", role: "menu", "aria-label": (globalThis.__dshTavernT ? globalThis.__dshTavernT("sidebar.df60446b", { p0: title }) : ("对话操作：" + title)), onKeyDown: inlineMenuKeys },
 						h("button", { type: "button", role: "menuitem", disabled: busy, onClick: () => { managerMenu.close(false); void openManagerSession(item); } }, (globalThis.__dshTavernT?.("common.65fc81e1") ?? "打开")),
 						h("button", { type: "button", role: "menuitem", disabled: busy, onClick: () => { managerMenu.close(false); setManagerRenaming({ chatId: item.chatId, value: play ? (item.title || "") : title }); } }, (globalThis.__dshTavernT?.("common.1cd80fd7") ?? "重命名")),
+						h("button", { type: "button", role: "menuitem", disabled: busy, onClick: () => { managerMenu.close(true); void toggleConversationFavorite(item); } }, item.favorite === true ? (globalThis.__dshTavernT?.("common.26acae04") ?? "取消收藏") : (globalThis.__dshTavernT?.("common.d07cee78") ?? "收藏")),
 						h("button", { type: "button", role: "menuitem", disabled: busy, onClick: () => { managerMenu.close(true); void changeConversationArchive(item, !archived); } }, archived ? (globalThis.__dshTavernT?.("common.79748ca1") ?? "恢复") : (globalThis.__dshTavernT?.("sidebar.ddfde75b") ?? "归档")),
 						h("button", { type: "button", role: "menuitem", className: "danger", disabled: busy, onClick: () => { managerMenu.close(false); void deleteConversation(item, fullTitle); } }, (globalThis.__dshTavernT?.("sidebar.8c0b37b6") ?? "彻底删除"))
 					) : null);
@@ -1979,10 +2006,11 @@
 				if (!group.items.length) return null;
 				if (!group.name) return group.items.map(item => renderManagerRow(item));
 				const archived = group.key === archiveHistoryGroup.key;
+				const favoritedGroup = group.key === favoriteHistoryGroup.key;
 				const folded = isManagerGroupFolded(group);
 				const label = h(React.Fragment, null, h("span", { className: "dsh-tavern-history-manager-group-name" }, group.name),
 					h("span", { className: "dsh-tavern-history-group-count" }, group.items.length));
-				const header = archived && managerStatusFilter === "archived"
+				const header = (archived && managerStatusFilter === "archived") || (favoritedGroup && managerStatusFilter === "favorite")
 					? h("h3", { className: "dsh-tavern-history-manager-group-head" }, label)
 					: h("h3", { className: "dsh-tavern-history-manager-group-heading" },
 						h("button", { type: "button", className: "dsh-tavern-history-manager-group-head", "aria-expanded": !folded, title: group.path || group.name, onClick: function () {
@@ -1996,7 +2024,7 @@
 							});
 						} }, h(Icon, { name: "chevron", size: 14 }), label));
 				return h("section", { key: group.key, className: "dsh-tavern-history-manager-group", "aria-label": group.name }, header,
-					folded ? null : group.items.map(item => renderManagerRow(item, archived ? "" : group.name)));
+					folded ? null : group.items.map(item => renderManagerRow(item, archived || favoritedGroup ? "" : group.name)));
 			}
 			const historyManagerPanel = historyManagerOpen ? h("div", { key: "history-manager", className: "dsh-tavern-picker-overlay dsh-tavern-history-manager-overlay", onMouseDown: function (event) { if (event.target === event.currentTarget) closeHistoryManager(); } },
 				h("div", { className: "dsh-tavern-history-manager", role: "dialog", "aria-modal": "true", "aria-label": (globalThis.__dshTavernT?.("sidebar.35a427a6") ?? "会话管理") },
@@ -2464,6 +2492,10 @@
 					renameChat: async function (sessionId, title) {
 						await rpc("renameConversation", { sessionId: sessionId, title: title }, sessionId);
 						notifyTavernDataChanged(["sessions"], "conversation.rename");
+					},
+					favoriteChat: async function (sessionId, favorite) {
+						await rpc("setConversationFavorite", { sessionId: sessionId, favorite: Boolean(favorite) }, sessionId);
+						notifyTavernDataChanged(["sessions"], "conversation.favorite");
 					},
 					syncHostTitle: async function (sessionId, title) {
 						const session = ctx.sessions.binding(sessionId)?.session;
